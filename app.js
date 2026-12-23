@@ -507,6 +507,18 @@ async function refreshPolicies(){
   }
 }
 async function refreshStatus(){status=await api('/api/business-status');connected=true;renderStatus();await refreshEvents();}
+async function pollPublished(){
+  clearTimeout(pollTimer);
+  try{
+    if(!document.hidden&&!requestBusy&&await online.checkForUpdates()){
+      const response=await api('/api/bootstrap');data=response.business;status=response.status||{};connected=true;lastUpdated=status.last_updated;
+      await refreshPolicies();renderStatus();
+      if(state.selected)await loadCell(state.selectedVersion);
+      else if(state.detailMode==='library'&&state.libraryId)await openLibraryPolicy(state.libraryId);
+    }
+  }catch(error){console.warn('Policy background refresh deferred',error);}
+  pollTimer=setTimeout(pollPublished,60000);
+}
 async function poll(){
   clearTimeout(pollTimer);
   try{
@@ -621,9 +633,10 @@ async function boot(){
   try{
     const response=await api('/api/bootstrap');data=response.business;token=response.token;status=response.status||{};allPolicies=list(response.policies);policyLibrary=list(response.policy_library?.items);policyReferences=list(response.policy_library?.references);libraryStats=response.policy_library?.stats||{};publicationChannels=list(response.publication_channels);connected=true;lastUpdated=status.last_updated;
     if(!data||!Array.isArray(data.items)||!Array.isArray(data.groups)||!Array.isArray(data.implementation))throw new Error('业务表结构不完整');
-    render();renderStatus();await refreshEvents();if(!online)pollTimer=setTimeout(poll,status.running?1000:15000);
+    render();renderStatus();await refreshEvents();pollTimer=setTimeout(online?pollPublished:poll,online?60000:status.running?1000:15000);
   }catch(error){console.error('Policy page initialization failed',error);connected=false;$('#pm-table-wrap').innerHTML=online?`<div class="pm-data-error">政策数据未能加载：${esc(error.message)}。请刷新页面重试。</div>`:'<div class="pm-data-error">暂时无法加载政策表，请确认本机服务已启动后刷新。</div>';if($('#pm-run'))$('#pm-run').disabled=!online;}
 }
 renderStatus();
+document.addEventListener?.('visibilitychange',()=>{if(online&&!document.hidden)pollPublished();});
 boot();
 })();

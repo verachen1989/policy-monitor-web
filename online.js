@@ -116,6 +116,14 @@ function createOnline(options) {
       const next=validate(options.initialSnapshot);readPersonal(next);snapshot=next;
     }else await refresh();
   }
+  async function checkForUpdates(){
+    await ready();
+    const response=await fetcher(new URL('policy-version.json',baseURL).href,{cache:'no-store',credentials:'omit',headers:{Accept:'application/json'}});
+    if(!response.ok)return false;
+    const version=await response.json();
+    if(typeof version.generated_at!=='string'||version.generated_at===snapshot.generated_at)return false;
+    await refresh();return true;
+  }
   function trackFor(params){const track=params.get('track')||'delta';if(!TRACKS.includes(track))throw new Error('请选择有效的政策范围。');return snapshot.tracks[track];}
   function visibilityFor(params){const value=params.get('visibility')||'active';if(!['active','excluded','all'].includes(value))throw new Error('请选择有效的显示范围。');return value;}
   function exclusion(personal,id,topic=''){
@@ -206,7 +214,7 @@ function createOnline(options) {
     const day=snapshot.generated_at.slice(0,10),title={delta:'8.28 起新政',baseline:'历史基准',all:'新政与历史基准'}[track];
     return {url:new URL(path,baseURL).href,filename:`政策监测表_${track}_${day}_完整快照.xlsx`,period:track==='delta'?'2026-08-28 起已发布的新政':'该轨道全部已发布政策',scope:`全部城市 · 全部发布渠道 · ${title}`,notice:'完整快照（不应用当前筛选或个人排除）',generated_at:snapshot.generated_at};
   }
-  return Object.freeze({api,refresh,exportParameters,exportInfo});
+  return Object.freeze({api,refresh,checkForUpdates,exportParameters,exportInfo});
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={createOnline,gzipDecoder};
 if(global&&typeof document!=='undefined'){
